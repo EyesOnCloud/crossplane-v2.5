@@ -10,16 +10,16 @@ metadata:
   name: provider-helm-podinfo
   namespace: web-team
 rules:
-apiGroups: [""]
+  - apiGroups: [""]
     resources: ["secrets", "services", "configmaps"]
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
-apiGroups: ["apps"]
+  - apiGroups: ["apps"]
     resources: ["deployments"]
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
-apiGroups: ["apps"]
+  - apiGroups: ["apps"]
     resources: ["replicasets"]
     verbs: ["get", "list", "watch"]
-apiGroups: [""]
+  - apiGroups: [""]
     resources: ["pods"]
     verbs: ["get", "list", "watch"]
 ---
@@ -29,7 +29,7 @@ metadata:
   name: provider-helm-podinfo
   namespace: web-team
 subjects:
-kind: ServiceAccount
+  - kind: ServiceAccount
     name: provider-helm
     namespace: crossplane-access
 roleRef:
