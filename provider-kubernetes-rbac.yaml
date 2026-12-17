@@ -1,3 +1,9 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: provider-kubernetes
+  namespace: crossplane-access
+---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -14,7 +20,7 @@ metadata:
 subjects:
   - kind: ServiceAccount
     name: provider-kubernetes
-    namespace: crossplane-system
+    namespace: crossplane-access
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
