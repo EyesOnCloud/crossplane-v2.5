@@ -1,0 +1,22 @@
+apiVersion: helm.m.crossplane.io/v1beta1
+kind: Release
+metadata:
+  name: podinfo
+  namespace: platform-helm
+spec:
+  forProvider:
+    namespace: web-team
+    skipCreateNamespace: true
+    wait: true
+    chart:
+      name: podinfo
+      repository: https://stefanprodan.github.io/podinfo
+      version: 6.16.0
+    values:
+      replicaCount: 1
+      ui:
+        message: "Welcome to the Web Team portal"
+        color: "#34577c"
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: helm-target
