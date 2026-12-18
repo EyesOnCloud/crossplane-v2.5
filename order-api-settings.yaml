@@ -1,0 +1,40 @@
+# 1. Create namespace on target cluster
+apiVersion: kubernetes.m.crossplane.io/v1alpha1
+kind: Object
+metadata:
+  name: orders-platform-namespace
+  namespace: orders-platform
+spec:
+  forProvider:
+    manifest:
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: orders-platform
+        labels:
+          platform: orders
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: target-cluster
+---
+# 2. Create ConfigMap inside target namespace
+apiVersion: kubernetes.m.crossplane.io/v1alpha1
+kind: Object
+metadata:
+  name: orders-api-settings
+  namespace: orders-platform
+spec:
+  forProvider:
+    manifest:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: orders-api-settings
+        namespace: orders-platform
+      data:
+        ORDERS_DB_HOST: orders-db.internal
+        ORDERS_DB_PORT: "5432"
+        ORDERS_CACHE_TTL_SECONDS: "300"
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: target-cluster
