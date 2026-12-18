@@ -11,8 +11,8 @@ metadata:
 subjects:
   - kind: ServiceAccount
     name: provider-kubernetes
-    namespace: crossplane-system
+    namespace: crossplane-access
 roleRef:
   kind: ClusterRole
-  name: cluster-access
+  name: cluster-admin
   apiGroup: rbac.authorization.k8s.io
