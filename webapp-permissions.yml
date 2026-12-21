@@ -1,9 +1,15 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: catalog-team
+  labels:
+    team: catalog
+---
 apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
+kind: Role
 metadata:
   name: crossplane-compose-web-resources
-  labels:
-    rbac.crossplane.io/aggregate-to-crossplane: "true"
+  namespace: catalog-team
 rules:
 - apiGroups:
   - apps
@@ -29,3 +35,64 @@ rules:
   - update
   - patch
   - delete
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: crossplane-compose-web-resources
+  namespace: catalog-team
+subjects:
+- kind: ServiceAccount
+  name: provider-kubernetes
+  namespace: crossplane-access
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: crossplane-compose-web-resources
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: finance-team
+  labels:
+    team: finance
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: crossplane-compose-web-resources
+  namespace: finance-team
+rules:
+- apiGroups:
+  - apps
+  resources:
+  - deployments
+  verbs:
+  - get
+  - list
+  - watch
+  - create
+  - update
+  - patch
+  - delete
+- apiGroups:
+  - ""
+  resources:
+  - services
+  verbs:
+  - get
+  - list
+  - watch
+  - create
+  - update
+  - patch
+  - delete
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: crossplane-compose-web-resources
+  namespace: finance-team
+subjects:
+- kind: ServiceAccount
+  name: provider-kubernetes
