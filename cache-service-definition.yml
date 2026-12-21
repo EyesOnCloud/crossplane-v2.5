@@ -1,0 +1,62 @@
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: cacheservices.cache.platform.example.com
+spec:
+  scope: Namespaced
+  group: cache.platform.example.com
+  names:
+    kind: CacheService
+    plural: cacheservices
+  versions:
+    - name: v1alpha1
+      served: true
+      referenceable: true
+      additionalPrinterColumns:
+        - name: ENDPOINT
+          type: string
+          jsonPath: .status.endpoint
+        - name: PORT
+          type: integer
+          jsonPath: .status.port
+        - name: AVAILABLE
+          type: integer
+          jsonPath: .status.availableReplicas
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: A request for a Redis cache that runs on the workload cluster.
+          properties:
+            spec:
+              type: object
+              required:
+                - connectionSecretName
+              properties:
+                replicas:
+                  type: integer
+                  description: Number of cache instances.
+                  minimum: 1
+                  maximum: 3
+                  default: 1
+                connectionSecretName:
+                  type: string
+                  description: >-
+                    Name of the Secret that receives the connection details,
+                    created in the team's namespace on the workload cluster.
+                  pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+                  maxLength: 63
+                  x-kubernetes-validations:
+                    - rule: "self == oldSelf"
+                      message: connectionSecretName is immutable
+            status:
+              type: object
+              properties:
+                endpoint:
+                  type: string
+                  description: Cluster DNS name of the cache on the workload cluster.
+                port:
+                  type: integer
+                  description: Port the cache listens on.
+                availableReplicas:
+                  type: integer
+                  description: Number of cache instances ready to serve.

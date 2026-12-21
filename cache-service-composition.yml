@@ -1,0 +1,153 @@
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: cache-service-redis
+spec:
+  compositeTypeRef:
+    apiVersion: cache.platform.example.com/v1alpha1
+    kind: CacheService
+  mode: Pipeline
+  pipeline:
+    - step: compose-redis
+      functionRef:
+        name: function-patch-and-transform
+      input:
+        apiVersion: pt.fn.crossplane.io/v1beta1
+        kind: Resources
+        resources:
+          - name: redis-deployment
+            base:
+              apiVersion: kubernetes.m.crossplane.io/v1alpha1
+              kind: Object
+              spec:
+                providerConfigRef:
+                  kind: ClusterProviderConfig
+                  name: target-cluster
+                readiness:
+                  policy: AllTrue
+                forProvider:
+                  manifest:
+                    apiVersion: apps/v1
+                    kind: Deployment
+                    metadata:
+                      labels:
+                        app.kubernetes.io/managed-by: crossplane
+                    spec:
+                      template:
+                        spec:
+                          containers:
+                            - name: redis
+                              image: redis:7.4-alpine
+                              ports:
+                                - containerPort: 6379
+                              resources:
+                                requests:
+                                  cpu: 50m
+                                  memory: 64Mi
+                                limits:
+                                  memory: 128Mi
+            patches:
+              - type: FromCompositeFieldPath
+                fromFieldPath: metadata.name
+                toFieldPath: spec.forProvider.manifest.metadata.name
+              - type: FromCompositeFieldPath
+                fromFieldPath: metadata.namespace
+                toFieldPath: spec.forProvider.manifest.metadata.namespace
+              - type: FromCompositeFieldPath
+                fromFieldPath: metadata.name
+                toFieldPath: spec.forProvider.manifest.spec.selector.matchLabels.app
+              - type: FromCompositeFieldPath
+                fromFieldPath: metadata.name
+                toFieldPath: spec.forProvider.manifest.spec.template.metadata.labels.app
+              - type: FromCompositeFieldPath
+                fromFieldPath: spec.replicas
+                toFieldPath: spec.forProvider.manifest.spec.replicas
+              - type: ToCompositeFieldPath
+                fromFieldPath: status.atProvider.manifest.status.availableReplicas
+                toFieldPath: status.availableReplicas
+            readinessChecks:
+              - type: MatchCondition
+                matchCondition:
+                  type: Ready
+                  status: "True"
+          - name: redis-service
+            base:
+              apiVersion: kubernetes.m.crossplane.io/v1alpha1
+              kind: Object
+              spec:
+                providerConfigRef:
+                  kind: ClusterProviderConfig
+                  name: target-cluster
+                forProvider:
+                  manifest:
+                    apiVersion: v1
+                    kind: Service
+                    metadata:
+                      labels:
+                        app.kubernetes.io/managed-by: crossplane
+                    spec:
+                      ports:
+                        - name: redis
+                          port: 6379
+                          targetPort: 6379
+            patches:
+              - type: FromCompositeFieldPath
+                fromFieldPath: metadata.name
+                toFieldPath: spec.forProvider.manifest.metadata.name
+              - type: FromCompositeFieldPath
+                fromFieldPath: metadata.namespace
+                toFieldPath: spec.forProvider.manifest.metadata.namespace
+              - type: FromCompositeFieldPath
+                fromFieldPath: metadata.name
+                toFieldPath: spec.forProvider.manifest.spec.selector.app
+              - type: CombineToComposite
+                combine:
+                  variables:
+                    - fromFieldPath: status.atProvider.manifest.metadata.name
+                    - fromFieldPath: status.atProvider.manifest.metadata.namespace
+                  strategy: string
+                  string:
+                    fmt: "%s.%s.svc.cluster.local"
+                toFieldPath: status.endpoint
+              - type: ToCompositeFieldPath
+                fromFieldPath: status.atProvider.manifest.spec.ports[0].port
+                toFieldPath: status.port
+          - name: redis-connection-secret
+            base:
+              apiVersion: kubernetes.m.crossplane.io/v1alpha1
+              kind: Object
+              spec:
+                providerConfigRef:
+                  kind: ClusterProviderConfig
+                  name: target-cluster
+                forProvider:
+                  manifest:
+                    apiVersion: v1
+                    kind: Secret
+                    metadata:
+                      labels:
+                        app.kubernetes.io/managed-by: crossplane
+                    type: Opaque
+                    data:
+                      port: NjM3OQ==
+            patches:
+              - type: FromCompositeFieldPath
+                fromFieldPath: spec.connectionSecretName
+                toFieldPath: spec.forProvider.manifest.metadata.name
+              - type: FromCompositeFieldPath
+                fromFieldPath: metadata.namespace
+                toFieldPath: spec.forProvider.manifest.metadata.namespace
+              - type: CombineFromComposite
+                combine:
+                  variables:
+                    - fromFieldPath: metadata.name
+                    - fromFieldPath: metadata.namespace
+                  strategy: string
+                  string:
+                    fmt: "%s.%s.svc.cluster.local"
+                toFieldPath: spec.forProvider.manifest.data.host
+                transforms:
+                  - type: string
+                    string:
+                      type: Convert
+                      convert: ToBase64
