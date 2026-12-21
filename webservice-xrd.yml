@@ -12,6 +12,16 @@ spec:
   - name: v1alpha1
     served: true
     referenceable: true
+    additionalPrinterColumns:
+    - name: SIZE
+      type: string
+      jsonPath: .spec.size
+    - name: AVAILABLE
+      type: integer
+      jsonPath: .status.availableReplicas
+    - name: URL
+      type: string
+      jsonPath: .status.url
     schema:
       openAPIV3Schema:
         type: object
@@ -57,4 +67,4 @@ spec:
                 description: Number of application pods that are available.
               url:
                 type: string
-                description: Address to reach the application inside the cluster.
+                description: Address to reach the application inside the workload cluster.
