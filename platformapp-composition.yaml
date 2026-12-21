@@ -1,0 +1,115 @@
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: platformapp-environment-aware
+spec:
+  compositeTypeRef:
+    apiVersion: platform.example.org/v1alpha1
+    kind: PlatformApp
+  mode: Pipeline
+  pipeline:
+  # Step 1: select the EnvironmentConfig
+  - step: select-environment
+    functionRef:
+      name: function-environment-configs
+    input:
+      apiVersion: environmentconfigs.fn.crossplane.io/v1beta1
+      kind: Input
+      spec:
+        environmentConfigs:
+        - type: Selector
+          selector:
+            mode: Single
+            matchLabels:
+            - key: platform.example.org/environment
+              type: FromCompositeFieldPath
+              valueFromFieldPath: spec.environment
+  # Step 2: use the selected values
+  - step: compose-deployment
+    functionRef:
+      name: function-patch-and-transform
+    input:
+      apiVersion: pt.fn.crossplane.io/v1beta1
+      kind: Resources
+      resources:
+      - name: app-deployment
+        base:
+          apiVersion: kubernetes.m.crossplane.io/v1alpha1
+          kind: Object
+          spec:
+            providerConfigRef:
+              kind: ClusterProviderConfig
+              name: target-cluster
+            readiness:
+              policy: AllTrue
+            forProvider:
+              manifest:
+                apiVersion: apps/v1
+                kind: Deployment
+                metadata:
+                  labels:
+                    app.kubernetes.io/managed-by: crossplane
+                spec:
+                  replicas: 1
+                  template:
+                    spec:
+                      containers:
+                      - name: web
+                        image: nginx:1.28
+                        ports:
+                        - containerPort: 80
+                        env:
+                        - name: LOG_LEVEL
+                          value: info
+                        resources:
+                          requests:
+                            cpu: 50m
+                            memory: 64Mi
+                          limits:
+                            memory: 128Mi
+        patches:
+        # Values from the XR
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.appName
+          toFieldPath: spec.forProvider.manifest.metadata.name
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "%s-deployment"
+        - type: FromCompositeFieldPath
+          fromFieldPath: metadata.namespace
+          toFieldPath: spec.forProvider.manifest.metadata.namespace
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.appName
+          toFieldPath: spec.forProvider.manifest.spec.selector.matchLabels.app
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.appName
+          toFieldPath: spec.forProvider.manifest.spec.template.metadata.labels.app
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.environment
+          toFieldPath: spec.forProvider.manifest.metadata.labels[platform.example.org/environment]
+        # Values from the selected EnvironmentConfig
+        - type: FromEnvironmentFieldPath
+          fromFieldPath: providerConfigName
+          toFieldPath: spec.providerConfigRef.name
+        - type: FromEnvironmentFieldPath
+          fromFieldPath: replicas
+          toFieldPath: spec.forProvider.manifest.spec.replicas
+        - type: FromEnvironmentFieldPath
+          fromFieldPath: logLevel
+          toFieldPath: spec.forProvider.manifest.spec.template.spec.containers[0].env[0].value
+        - type: FromEnvironmentFieldPath
+          fromFieldPath: memoryLimit
+          toFieldPath: spec.forProvider.manifest.spec.template.spec.containers[0].resources.limits.memory
+        # Observed Deployment status -> XR status
+        - type: ToCompositeFieldPath
+          fromFieldPath: status.atProvider.manifest.status.availableReplicas
+          toFieldPath: status.availableReplicas
+          policy:
+            fromFieldPath: Optional
+        readinessChecks:
+        - type: MatchCondition
+          matchCondition:
+            type: Ready
+            status: "True"

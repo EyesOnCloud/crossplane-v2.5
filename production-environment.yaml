@@ -1,0 +1,11 @@
+apiVersion: apiextensions.crossplane.io/v1beta1
+kind: EnvironmentConfig
+metadata:
+  name: platform-production
+  labels:
+    platform.example.org/environment: production
+data:
+  providerConfigName: target-cluster
+  replicas: 3
+  logLevel: warn
+  memoryLimit: 512Mi
