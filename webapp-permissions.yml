@@ -96,3 +96,8 @@ metadata:
 subjects:
 - kind: ServiceAccount
   name: provider-kubernetes
+  namespace: crossplane-access
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: crossplane-compose-web-resources
