@@ -1,0 +1,77 @@
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: standardapp-deployment
+spec:
+  compositeTypeRef:
+    apiVersion: platform.example.org/v1alpha1
+    kind: StandardApp
+  mode: Pipeline
+  pipeline:
+  - step: compose-deployment
+    functionRef:
+      name: function-patch-and-transform
+    input:
+      apiVersion: pt.fn.crossplane.io/v1beta1
+      kind: Resources
+      resources:
+      - name: app-deployment
+        base:
+          apiVersion: kubernetes.m.crossplane.io/v1alpha1
+          kind: Object
+          spec:
+            providerConfigRef:
+              kind: ClusterProviderConfig
+              name: target-cluster
+            readiness:
+              policy: AllTrue
+            forProvider:
+              manifest:
+                apiVersion: apps/v1
+                kind: Deployment
+                metadata:
+                  labels:
+                    app.kubernetes.io/managed-by: crossplane
+                spec:
+                  replicas: 1
+                  template:
+                    spec:
+                      containers:
+                      - name: web
+                        image: nginx:1.28
+                        ports:
+                        - containerPort: 80
+                        resources:
+                          requests:
+                            cpu: 50m
+                            memory: 64Mi
+                          limits:
+                            memory: 128Mi
+        patches:
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.appName
+          toFieldPath: spec.forProvider.manifest.metadata.name
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "%s-deployment"
+        - type: FromCompositeFieldPath
+          fromFieldPath: metadata.namespace
+          toFieldPath: spec.forProvider.manifest.metadata.namespace
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.appName
+          toFieldPath: spec.forProvider.manifest.spec.selector.matchLabels.app
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.appName
+          toFieldPath: spec.forProvider.manifest.spec.template.metadata.labels.app
+        - type: ToCompositeFieldPath
+          fromFieldPath: status.atProvider.manifest.status.availableReplicas
+          toFieldPath: status.availableReplicas
+          policy:
+            fromFieldPath: Optional
+        readinessChecks:
+        - type: MatchCondition
+          matchCondition:
+            type: Ready
+            status: "True"

@@ -1,0 +1,44 @@
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: standardapps.platform.example.org
+spec:
+  scope: Namespaced
+  group: platform.example.org
+  names:
+    kind: StandardApp
+    plural: standardapps
+  versions:
+  - name: v1alpha1
+    served: true
+    referenceable: true
+    additionalPrinterColumns:
+    - name: POLICY
+      type: string
+      jsonPath: .spec.crossplane.compositionUpdatePolicy
+    - name: REVISION
+      type: string
+      jsonPath: .spec.crossplane.compositionRevisionRef.name
+    - name: AVAILABLE
+      type: integer
+      jsonPath: .status.availableReplicas
+    schema:
+      openAPIV3Schema:
+        type: object
+        properties:
+          spec:
+            type: object
+            properties:
+              appName:
+                type: string
+                description: Name of the application.
+                maxLength: 40
+                pattern: '^[a-z]([-a-z0-9]*[a-z0-9])?$'
+            required:
+            - appName
+          status:
+            type: object
+            properties:
+              availableReplicas:
+                type: integer
+                description: Number of application pods available on the workload cluster.
