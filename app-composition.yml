@@ -1,0 +1,93 @@
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: applicationsuite-kcl
+spec:
+  compositeTypeRef:
+    apiVersion: platform.example.org/v1alpha1
+    kind: ApplicationSuite
+  mode: Pipeline
+  pipeline:
+  - step: generate-component-deployments
+    functionRef:
+      name: function-kcl
+    input:
+      apiVersion: krm.kcl.dev/v1alpha1
+      kind: KCLInput
+      spec:
+        source: |
+          # Read the request and the resources that already exist
+          _oxr = option("params").oxr
+          _ocds = option("params").ocds or {}
+          _app = _oxr.spec.appName
+          _ns = _oxr.metadata.namespace
+
+          # Helper 1: the company's standard labels
+          _labels = lambda app: str, component: str -> {str:str} {
+              {
+                  "app.kubernetes.io/part-of" = app
+                  "app.kubernetes.io/name" = component
+                  "app.kubernetes.io/managed-by" = "crossplane"
+              }
+          }
+
+          # Helper 2: is the Deployment on the target cluster fully available?
+          # observed is the provider-kubernetes Object; the real Deployment, as last
+          # seen on the target cluster, is under status.atProvider.manifest
+          _ready = lambda observed: any, replicas: int -> str {
+              _available = observed?.Resource?.status?.atProvider?.manifest?.status?.availableReplicas
+              "True" if _available == replicas else "False"
+          }
+
+          # Loop: one Object (wrapping one Deployment) per component in the list
+          _objects = [{
+              apiVersion = "kubernetes.m.crossplane.io/v1alpha1"
+              kind = "Object"
+              metadata = {
+                  name = "${_app}-${c.name}"
+                  annotations = {
+                      "krm.kcl.dev/composition-resource-name" = "component-${c.name}"
+                      "krm.kcl.dev/ready" = _ready(_ocds["component-${c.name}"], c.replicas)
+                  }
+              }
+              spec = {
+                  providerConfigRef = {
+                      kind = "ClusterProviderConfig"
+                      name = "target-cluster"
+                  }
+                  forProvider.manifest = {
+                      apiVersion = "apps/v1"
+                      kind = "Deployment"
+                      metadata = {
+                          name = "${_app}-${c.name}"
+                          namespace = _ns
+                          labels = _labels(_app, c.name)
+                      }
+                      spec = {
+                          replicas = c.replicas
+                          selector.matchLabels = _labels(_app, c.name)
+                          template = {
+                              metadata.labels = _labels(_app, c.name)
+                              spec.containers = [{
+                                  name = c.name
+                                  image = "nginx:1.28"
+                                  resources = {
+                                      requests = {cpu = "50m", memory = "64Mi"}
+                                      limits = {memory = "128Mi"}
+                                  }
+                              }]
+                          }
+                      }
+                  }
+              }
+          } for c in _oxr.spec.components]
+
+          # Report the generated and the fully available components on the XR
+          _readyCount = len([o for o in _objects if o.metadata.annotations["krm.kcl.dev/ready"] == "True"])
+          _dxr = {
+              **option("params").dxr
+              status.componentCount = len(_objects)
+              status.readyComponents = _readyCount
+          }
+
+          items = _objects + [_dxr]

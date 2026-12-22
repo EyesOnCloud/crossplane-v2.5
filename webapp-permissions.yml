@@ -1,15 +1,15 @@
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: business-apps
+  name: inventory-system
   labels:
-    team: business-apps
+    team: inventory
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: crossplane-compose-web-resources
-  namespace: business-apps
+  namespace: inventory-system
 rules:
 - apiGroups:
   - apps
@@ -28,7 +28,7 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: crossplane-compose-web-resources
-  namespace: business-apps
+  namespace: inventory-system
 subjects:
 - kind: ServiceAccount
   name: provider-kubernetes
