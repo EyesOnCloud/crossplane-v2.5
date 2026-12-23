@@ -3,4 +3,4 @@ kind: Function
 metadata:
   name: function-rollout-status
 spec:
-  package: ghcr.io/<your-github-username>/function-rollout-status:v0.1.0
+  package: docker.io/<your-dockerhub-username>/function-rollout-status:v0.1.0
