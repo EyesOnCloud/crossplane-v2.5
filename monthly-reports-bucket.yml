@@ -1,0 +1,10 @@
+apiVersion: storage.platform.example.com/v1alpha1
+kind: ApplicationBucket
+metadata:
+  name: monthly-reports
+  namespace: finance-storage
+spec:
+  region: us-east-1
+  application: reporting-service
+  owner: finance-team
+  costCenter: cc-4100

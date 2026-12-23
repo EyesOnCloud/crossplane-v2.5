@@ -1,0 +1,17 @@
+apiVersion: s3.aws.m.upbound.io/v1beta1
+kind: BucketServerSideEncryptionConfiguration
+metadata:
+  name: app-documents-encryption
+  namespace: app-storage
+spec:
+  forProvider:
+    region: us-east-1
+    bucketSelector:
+      matchLabels:
+        storage.platform.example.com/bucket: app-documents
+    rule:
+      - applyServerSideEncryptionByDefault:
+          sseAlgorithm: AES256
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: default

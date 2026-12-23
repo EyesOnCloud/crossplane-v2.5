@@ -1,0 +1,60 @@
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: applicationbuckets.storage.platform.example.com
+spec:
+  scope: Namespaced
+  group: storage.platform.example.com
+  names:
+    kind: ApplicationBucket
+    plural: applicationbuckets
+  versions:
+  - name: v1alpha1
+    served: true
+    referenceable: true
+    additionalPrinterColumns:
+    - name: BUCKET
+      type: string
+      jsonPath: .status.bucketName
+    - name: REGION
+      type: string
+      jsonPath: .spec.region
+    - name: COST-CENTER
+      type: string
+      jsonPath: .spec.costCenter
+    schema:
+      openAPIV3Schema:
+        type: object
+        properties:
+          spec:
+            type: object
+            properties:
+              region:
+                type: string
+                description: AWS region that stores the data.
+                enum: [us-east-1, us-west-2, eu-west-1, ap-south-1]
+                default: us-east-1
+                x-kubernetes-validations:
+                - rule: self == oldSelf
+                  message: region cannot be changed after creation
+              application:
+                type: string
+                description: Application that owns the data.
+              owner:
+                type: string
+                description: Team responsible for the bucket.
+              costCenter:
+                type: string
+                description: Finance cost center, for example cc-4100.
+                pattern: '^cc-[0-9]{4}$'
+            required:
+            - application
+            - owner
+            - costCenter
+          status:
+            type: object
+            properties:
+              bucketName:
+                type: string
+              bucketArn:
+                type: string

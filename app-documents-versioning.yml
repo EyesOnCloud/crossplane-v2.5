@@ -1,0 +1,16 @@
+apiVersion: s3.aws.m.upbound.io/v1beta1
+kind: BucketVersioning
+metadata:
+  name: app-documents-versioning
+  namespace: app-storage
+spec:
+  forProvider:
+    region: us-east-1
+    bucketSelector:
+      matchLabels:
+        storage.platform.example.com/bucket: app-documents
+    versioningConfiguration:
+      status: Enabled
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: default

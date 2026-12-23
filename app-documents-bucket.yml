@@ -1,0 +1,16 @@
+apiVersion: s3.aws.m.upbound.io/v1beta1
+kind: Bucket
+metadata:
+  generateName: app-documents-
+  namespace: app-storage
+  labels:
+    storage.platform.example.com/bucket: app-documents
+spec:
+  forProvider:
+    region: us-east-1
+    tags:
+      application: document-service
+      owner: app-team
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: default
