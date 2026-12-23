@@ -1,0 +1,48 @@
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: webapps.platform.example.com
+spec:
+  scope: Namespaced
+  group: platform.example.com
+  names:
+    kind: WebApp
+    plural: webapps
+  versions:
+  - name: v1alpha1
+    served: true
+    referenceable: true
+    schema:
+      openAPIV3Schema:
+        type: object
+        properties:
+          spec:
+            type: object
+            properties:
+              appName:
+                type: string
+                description: Application name. The platform normalizes it to a valid Kubernetes name.
+                minLength: 1
+                maxLength: 80
+              environment:
+                type: string
+                description: Target environment.
+                enum:
+                - dev
+                - staging
+                - prod
+              replicas:
+                type: integer
+                description: Number of pods.
+                minimum: 1
+                maximum: 10
+                default: 1
+            required:
+            - appName
+            - environment
+          status:
+            type: object
+            properties:
+              appName:
+                type: string
+                description: The normalized application name used for all resources.

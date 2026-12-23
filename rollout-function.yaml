@@ -1,0 +1,6 @@
+apiVersion: pkg.crossplane.io/v1
+kind: Function
+metadata:
+  name: function-rollout-status
+spec:
+  package: ghcr.io/<your-github-username>/function-rollout-status:v0.1.0
