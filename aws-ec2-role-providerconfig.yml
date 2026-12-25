@@ -7,7 +7,7 @@ spec:
     source: Secret
     secretRef:
       namespace: crossplane-system
-      name: aws-base-identity
+      name: aws-creds
       key: creds
   assumeRoleChain:
   - roleARN: <your-role-arn>
