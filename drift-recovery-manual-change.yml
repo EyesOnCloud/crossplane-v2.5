@@ -1,0 +1,10 @@
+apiVersion: storage.platform.example.com/v1alpha1
+kind: ApplicationBucket
+metadata:
+  name: drift-recovery
+  namespace: drift-recovery
+spec:
+  region: us-east-1
+  application: drift-recovery
+  owner: manual-override
+  costCenter: cc-4100
