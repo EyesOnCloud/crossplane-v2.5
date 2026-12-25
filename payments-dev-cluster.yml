@@ -1,0 +1,13 @@
+apiVersion: compute.platform.example.com/v1alpha1
+kind: KubernetesCluster
+metadata:
+  name: payments-dev
+  namespace: team-payments
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  region: us-east-1
+  kubernetesVersion: "1.36"
+  environment: dev
+  owner: payments-team
+  costCenter: cc-5100

@@ -1,0 +1,428 @@
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+  name: kubernetes-cluster-eks
+spec:
+  compositeTypeRef:
+    apiVersion: compute.platform.example.com/v1alpha1
+    kind: KubernetesCluster
+  mode: Pipeline
+  pipeline:
+  - step: compose-cluster
+    functionRef:
+      name: function-go-templating
+    input:
+      apiVersion: gotemplating.fn.crossplane.io/v1beta1
+      kind: GoTemplate
+      source: Inline
+      inline:
+        template: |
+          {{- $xr := .observed.composite.resource }}
+          {{- $spec := $xr.spec }}
+          {{- $name := $xr.metadata.name }}
+          {{- $region := $spec.region }}
+          {{- $obs := default (dict) .observed.resources }}
+          {{- $zones := list "a" "b" }}
+          {{- $publicCidrs := list "10.20.0.0/24" "10.20.1.0/24" }}
+          {{- $privateCidrs := list "10.20.16.0/20" "10.20.32.0/20" }}
+          {{- define "tags" }}
+                environment: {{ .environment }}
+                owner: {{ .owner }}
+                cost-center: {{ .costCenter }}
+          {{- end }}
+          ---
+          # ---------- Network: VPC and internet access ----------
+          apiVersion: ec2.aws.m.upbound.io/v1beta1
+          kind: VPC
+          metadata:
+            annotations:
+              {{ setResourceNameAnnotation "vpc" }}
+          spec:
+            forProvider:
+              region: {{ $region }}
+              cidrBlock: 10.20.0.0/16
+              enableDnsSupport: true
+              enableDnsHostnames: true
+              tags:
+                Name: {{ $name }}
+          {{- template "tags" $spec }}
+          ---
+          apiVersion: ec2.aws.m.upbound.io/v1beta1
+          kind: InternetGateway
+          metadata:
+            annotations:
+              {{ setResourceNameAnnotation "internet-gateway" }}
+          spec:
+            forProvider:
+              region: {{ $region }}
+              vpcIdSelector:
+                matchControllerRef: true
+              tags:
+                Name: {{ $name }}
+          {{- template "tags" $spec }}
+          {{- range $i, $zone := $zones }}
+          ---
+          apiVersion: ec2.aws.m.upbound.io/v1beta1
+          kind: Subnet
+          metadata:
+            annotations:
+              {{ setResourceNameAnnotation (printf "public-subnet-%s" $zone) }}
+            labels:
+              platform.example.com/tier: public
+              platform.example.com/zone: {{ $zone }}
+          spec:
+            forProvider:
+              region: {{ $region }}
+              availabilityZone: {{ $region }}{{ $zone }}
+              cidrBlock: {{ index $publicCidrs $i }}
+              mapPublicIpOnLaunch: true
+              vpcIdSelector:
+                matchControllerRef: true
+              tags:
+                Name: {{ $name }}-public-{{ $zone }}
+                kubernetes.io/role/elb: "1"
+          {{- template "tags" $spec }}
+          ---
+          apiVersion: ec2.aws.m.upbound.io/v1beta1
+          kind: Subnet
+          metadata:
+            annotations:
+              {{ setResourceNameAnnotation (printf "private-subnet-%s" $zone) }}
+            labels:
+              platform.example.com/tier: private
+              platform.example.com/zone: {{ $zone }}
+          spec:
+            forProvider:
+              region: {{ $region }}
+              availabilityZone: {{ $region }}{{ $zone }}
+              cidrBlock: {{ index $privateCidrs $i }}
+              vpcIdSelector:
+                matchControllerRef: true
+              tags:
+                Name: {{ $name }}-private-{{ $zone }}
+                kubernetes.io/role/internal-elb: "1"
+          {{- template "tags" $spec }}
+          {{- end }}
+          ---
+          # ---------- Routing: public subnets -> internet gateway ----------
+          apiVersion: ec2.aws.m.upbound.io/v1beta1
+          kind: RouteTable
+          metadata:
+            annotations:
+              {{ setResourceNameAnnotation "public-route-table" }}
+            labels:
+              platform.example.com/tier: public
+          spec:
+            forProvider:
+              region: {{ $region }}
+              vpcIdSelector:
+                matchControllerRef: true
+              tags:
+                Name: {{ $name }}-public
+          {{- template "tags" $spec }}
+          ---
+          apiVersion: ec2.aws.m.upbound.io/v1beta1
+          kind: Route
+          metadata:
+            annotations:
+              {{ setResourceNameAnnotation "public-default-route" }}
+          spec:
+            forProvider:
+              region: {{ $region }}
+              destinationCidrBlock: 0.0.0.0/0
+              routeTableIdSelector:
+                matchControllerRef: true
+                matchLabels:
+                  platform.example.com/tier: public
+              gatewayIdSelector:
+                matchControllerRef: true
+          ---
+          # ---------- Routing: private subnets -> NAT gateway ----------
+          apiVersion: ec2.aws.m.upbound.io/v1beta1
+          kind: EIP
+          metadata:
+            annotations:
+              {{ setResourceNameAnnotation "nat-ip" }}
+          spec:
+            forProvider:
+              region: {{ $region }}
+              domain: vpc
+              tags:
+                Name: {{ $name }}-nat
+          {{- template "tags" $spec }}
+          ---
+          apiVersion: ec2.aws.m.upbound.io/v1beta1
+          kind: NATGateway
+          metadata:
+            annotations:
+              {{ setResourceNameAnnotation "nat-gateway" }}
+          spec:
+            forProvider:
+              region: {{ $region }}
+              allocationIdSelector:
+                matchControllerRef: true
+              subnetIdSelector:
+                matchControllerRef: true
+                matchLabels:
+                  platform.example.com/tier: public
+                  platform.example.com/zone: a
+              tags:
+                Name: {{ $name }}
+          {{- template "tags" $spec }}
+          ---
+          apiVersion: ec2.aws.m.upbound.io/v1beta1
+          kind: RouteTable
+          metadata:
+            annotations:
+              {{ setResourceNameAnnotation "private-route-table" }}
+            labels:
+              platform.example.com/tier: private
+          spec:
+            forProvider:
+              region: {{ $region }}
+              vpcIdSelector:
+                matchControllerRef: true
+              tags:
+                Name: {{ $name }}-private
+          {{- template "tags" $spec }}
+          ---
+          apiVersion: ec2.aws.m.upbound.io/v1beta1
+          kind: Route
+          metadata:
+            annotations:
+              {{ setResourceNameAnnotation "private-default-route" }}
+          spec:
+            forProvider:
+              region: {{ $region }}
+              destinationCidrBlock: 0.0.0.0/0
+              routeTableIdSelector:
+                matchControllerRef: true
+                matchLabels:
+                  platform.example.com/tier: private
+              natGatewayIdSelector:
+                matchControllerRef: true
+          {{- range $tier := list "public" "private" }}
+          {{- range $zone := $zones }}
+          {{- $rn := printf "%s-association-%s" $tier $zone }}
+          ---
+          apiVersion: ec2.aws.m.upbound.io/v1beta1
+          kind: RouteTableAssociation
+          metadata:
+            annotations:
+              {{ setResourceNameAnnotation $rn }}
+          spec:
+            forProvider:
+              region: {{ $region }}
+              routeTableIdSelector:
+                matchControllerRef: true
+                matchLabels:
+                  platform.example.com/tier: {{ $tier }}
+              subnetIdSelector:
+                matchControllerRef: true
+                matchLabels:
+                  platform.example.com/tier: {{ $tier }}
+                  platform.example.com/zone: {{ $zone }}
+          {{- end }}
+          {{- end }}
+          ---
+          # ---------- IAM: roles for EKS Auto Mode ----------
+          apiVersion: iam.aws.m.upbound.io/v1beta1
+          kind: Role
+          metadata:
+            annotations:
+              {{ setResourceNameAnnotation "cluster-role" }}
+              crossplane.io/external-name: platform-eks-{{ $name }}-cluster
+            labels:
+              platform.example.com/role: cluster
+          spec:
+            forProvider:
+              description: Assumed by the EKS control plane and EKS Auto Mode
+              assumeRolePolicy: |
+                {
+                  "Version": "2012-10-17",
+                  "Statement": [{
+                    "Effect": "Allow",
+                    "Principal": { "Service": "eks.amazonaws.com" },
+                    "Action": ["sts:AssumeRole", "sts:TagSession"]
+                  }]
+                }
+              tags:
+          {{- template "tags" $spec }}
+          ---
+          apiVersion: iam.aws.m.upbound.io/v1beta1
+          kind: Role
+          metadata:
+            annotations:
+              {{ setResourceNameAnnotation "node-role" }}
+              crossplane.io/external-name: platform-eks-{{ $name }}-node
+            labels:
+              platform.example.com/role: node
+          spec:
+            forProvider:
+              description: Assumed by the EC2 nodes that EKS Auto Mode launches
+              assumeRolePolicy: |
+                {
+                  "Version": "2012-10-17",
+                  "Statement": [{
+                    "Effect": "Allow",
+                    "Principal": { "Service": "ec2.amazonaws.com" },
+                    "Action": "sts:AssumeRole"
+                  }]
+                }
+              tags:
+          {{- template "tags" $spec }}
+          {{- $clusterPolicies := list "AmazonEKSClusterPolicy"
+                "AmazonEKSComputePolicy" "AmazonEKSBlockStoragePolicyV2"
+                "AmazonEKSLoadBalancingPolicy" "AmazonEKSNetworkingPolicy" }}
+          {{- $nodePolicies := list "AmazonEKSWorkerNodeMinimalPolicy"
+                "AmazonEC2ContainerRegistryPullOnly" }}
+          {{- $attachments := list }}
+          {{- range $role := list "cluster" "node" }}
+          {{- $policies := $clusterPolicies }}
+          {{- if eq $role "node" }}{{ $policies = $nodePolicies }}{{ end }}
+          {{- range $policy := $policies }}
+          {{- $key := printf "%s-%s" $role $policy }}
+          {{- $attachments = append $attachments $key }}
+          ---
+          apiVersion: iam.aws.m.upbound.io/v1beta1
+          kind: RolePolicyAttachment
+          metadata:
+            annotations:
+              {{ setResourceNameAnnotation $key }}
+            labels:
+              platform.example.com/role: {{ $role }}
+              platform.example.com/policy: {{ $policy }}
+          spec:
+            forProvider:
+              policyArn: arn:aws:iam::aws:policy/{{ $policy }}
+              roleSelector:
+                matchControllerRef: true
+                matchLabels:
+                  platform.example.com/role: {{ $role }}
+          {{- end }}
+          {{- end }}
+          {{- /* The cluster is created only after the node role exists and
+                 all seven policy attachments are ready in AWS. */}}
+          {{- $nodeRole := dig "node-role" "resource" "status" "atProvider"
+                (dict) $obs }}
+          {{- $nodeRoleArn := default "" $nodeRole.arn }}
+          {{- $rolesReady := ne $nodeRoleArn "" }}
+          {{- range $key := $attachments }}
+          {{- $ready := getResourceCondition "Ready" (index $obs $key) }}
+          {{- if ne $ready.Status "True" }}{{ $rolesReady = false }}{{ end }}
+          {{- end }}
+          {{- $clusterExists := hasKey $obs "cluster" }}
+          {{- if or $rolesReady $clusterExists }}
+          ---
+          # ---------- EKS cluster with Auto Mode ----------
+          apiVersion: eks.aws.m.upbound.io/v1beta1
+          kind: Cluster
+          metadata:
+            annotations:
+              {{ setResourceNameAnnotation "cluster" }}
+              crossplane.io/external-name: {{ $name }}
+          spec:
+            forProvider:
+              region: {{ $region }}
+              version: {{ $spec.kubernetesVersion | quote }}
+              roleArnSelector:
+                matchControllerRef: true
+                matchLabels:
+                  platform.example.com/role: cluster
+              accessConfig:
+                authenticationMode: API
+                bootstrapClusterCreatorAdminPermissions: true
+              bootstrapSelfManagedAddons: false
+              computeConfig:
+                enabled: true
+                nodePools: ["general-purpose", "system"]
+                nodeRoleArn: {{ $nodeRoleArn }}
+              kubernetesNetworkConfig:
+                elasticLoadBalancing:
+                  enabled: true
+              storageConfig:
+                blockStorage:
+                  enabled: true
+              vpcConfig:
+                endpointPrivateAccess: true
+                endpointPublicAccess: true
+                publicAccessCidrs:
+          {{- range $cidr := $spec.apiAllowedCidrs }}
+                - {{ $cidr }}
+          {{- end }}
+                subnetIdSelector:
+                  matchControllerRef: true
+                  matchLabels:
+                    platform.example.com/tier: private
+              upgradePolicy:
+                supportType: STANDARD
+              deletionProtection: {{ eq $spec.environment "prod" }}
+          {{- if eq $spec.environment "prod" }}
+              enabledClusterLogTypes: ["api", "audit", "authenticator"]
+          {{- end }}
+              tags:
+          {{- template "tags" $spec }}
+          {{- /* Usages: subnets, cluster role and its policies are deleted
+                 only after the EKS cluster is gone. */}}
+          {{- $ec2 := "ec2.aws.m.upbound.io/v1beta1" }}
+          {{- $iam := "iam.aws.m.upbound.io/v1beta1" }}
+          {{- $protected := list }}
+          {{- range $zone := $zones }}
+          {{- $protected = append $protected (list (printf "private-subnet-%s" $zone)
+                $ec2 "Subnet" "tier" "private" "zone" $zone) }}
+          {{- end }}
+          {{- $protected = append $protected
+                (list "cluster-role" $iam "Role" "role" "cluster" "" "") }}
+          {{- range $policy := $clusterPolicies }}
+          {{- $protected = append $protected (list (printf "cluster-%s" $policy)
+                $iam "RolePolicyAttachment" "role" "cluster" "policy" $policy) }}
+          {{- end }}
+          {{- range $p := $protected }}
+          ---
+          apiVersion: protection.crossplane.io/v1beta1
+          kind: Usage
+          metadata:
+            annotations:
+              {{ setResourceNameAnnotation (printf "usage-%s" (index $p 0)) }}
+          spec:
+            replayDeletion: true
+            of:
+              apiVersion: {{ index $p 1 }}
+              kind: {{ index $p 2 }}
+              resourceSelector:
+                matchControllerRef: true
+                matchLabels:
+                  platform.example.com/{{ index $p 3 }}: {{ index $p 4 }}
+          {{- if index $p 5 }}
+                  platform.example.com/{{ index $p 5 }}: {{ index $p 6 }}
+          {{- end }}
+            by:
+              apiVersion: eks.aws.m.upbound.io/v1beta1
+              kind: Cluster
+              resourceSelector:
+                matchControllerRef: true
+          {{- end }}
+          {{- end }}
+          ---
+          # ---------- Report the cluster details on the request ----------
+          apiVersion: {{ $xr.apiVersion }}
+          kind: {{ $xr.kind }}
+          status:
+            clusterName: {{ $name }}
+          {{- $clusterAt := dig "cluster" "resource" "status" "atProvider"
+                (dict) $obs }}
+          {{- $vpcAt := dig "vpc" "resource" "status" "atProvider" (dict) $obs }}
+          {{- if $clusterExists }}
+            clusterStatus: {{ default "CREATING" $clusterAt.status }}
+            endpoint: {{ default "" $clusterAt.endpoint | quote }}
+          {{- else if $rolesReady }}
+            clusterStatus: CREATING
+          {{- else }}
+            clusterStatus: WAITING-FOR-IAM
+          {{- end }}
+            vpcId: {{ default "" $vpcAt.id | quote }}
+  - step: mark-ready
+    functionRef:
+      name: function-auto-ready

@@ -1,0 +1,31 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: capacity-demo
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: capacity-demo
+  namespace: capacity-demo
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: capacity-demo
+  template:
+    metadata:
+      labels:
+        app: capacity-demo
+    spec:
+      containers:
+      - name: web
+        image: nginx:1.27
+        ports:
+        - containerPort: 80
+        resources:
+          requests:
+            cpu: 500m
+            memory: 512Mi
+          limits:
+            memory: 512Mi
