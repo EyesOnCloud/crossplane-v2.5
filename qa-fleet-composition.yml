@@ -1,0 +1,57 @@
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: qa-fleet-ec2
+spec:
+  compositeTypeRef:
+    apiVersion: platform.example.org/v1alpha1
+    kind: QAServerFleet
+  mode: Pipeline
+  pipeline:
+    - step: create-instances
+      functionRef:
+        name: function-go-templating
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- $xr := .observed.composite.resource }}
+            {{- range $i := until (int $xr.spec.count) }}
+            {{- $n := add $i 1 }}
+            ---
+            apiVersion: ec2.aws.m.upbound.io/v1beta1
+            kind: Instance
+            metadata:
+              name: {{ $xr.metadata.name }}-{{ $n }}
+              namespace: {{ $xr.metadata.namespace }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: server-{{ $n }}
+            spec:
+              forProvider:
+                region: us-east-1
+                ami: {{ $xr.spec.amiId }}
+                instanceType: {{ $xr.spec.instanceType | default "t3.micro" }}
+                subnetIdRef:
+                  name: qa-sandbox-subnet
+                vpcSecurityGroupIdRefs:
+                  - name: qa-workload
+                metadataOptions:
+                  httpTokens: required
+                rootBlockDevice:
+                  volumeSize: 8
+                  volumeType: gp3
+                  encrypted: true
+                  deleteOnTermination: true
+                tags:
+                  Name: {{ $xr.metadata.name }}-{{ $n }}
+                  owner: qa-team
+                  purpose: temporary-test-server
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: default
+            {{- end }}
+    - step: mark-ready
+      functionRef:
+        name: function-auto-ready

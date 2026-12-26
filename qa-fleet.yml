@@ -1,0 +1,9 @@
+apiVersion: platform.example.org/v1alpha1
+kind: QAServerFleet
+metadata:
+  name: qa-fleet
+  namespace: qa-sandbox
+spec:
+  count: 3
+  instanceType: t3.micro
+  amiId: <AMI_ID>
