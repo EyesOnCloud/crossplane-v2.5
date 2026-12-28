@@ -1,0 +1,6 @@
+apiVersion: myk8s.io/v1
+kind: EocController
+metadata:
+  name: eoccontroller-demo
+spec:
+  message: "Hello, World!"
