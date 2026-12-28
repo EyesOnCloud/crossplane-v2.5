@@ -3,6 +3,8 @@ kind: Bucket
 metadata:
   name: <bucket-name>-probe
   namespace: tofu-migration
+  annotations:
+    crossplane.io/external-name: <bucket-name>
 spec:
   managementPolicies:
   - Observe
