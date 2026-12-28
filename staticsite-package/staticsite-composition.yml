@@ -1,0 +1,145 @@
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: staticsite-nginx
+spec:
+  compositeTypeRef:
+    apiVersion: platform.example.org/v1alpha1
+    kind: StaticSite
+  mode: Pipeline
+  pipeline:
+  - step: compose-static-site
+    functionRef:
+      name: crossplane-contrib-function-patch-and-transform
+    input:
+      apiVersion: pt.fn.crossplane.io/v1beta1
+      kind: Resources
+      patchSets:
+      - name: target-namespace
+        patches:
+        - type: FromCompositeFieldPath
+          fromFieldPath: metadata.namespace
+          toFieldPath: spec.forProvider.manifest.metadata.namespace
+      resources:
+      - name: site-content
+        base:
+          apiVersion: kubernetes.m.crossplane.io/v1alpha1
+          kind: Object
+          spec:
+            providerConfigRef:
+              kind: ClusterProviderConfig
+              name: target-cluster
+            forProvider:
+              manifest:
+                apiVersion: v1
+                kind: ConfigMap
+                data:
+                  index.html: "<h1>Welcome</h1>"
+        patches:
+        - type: PatchSet
+          patchSetName: target-namespace
+        - type: FromCompositeFieldPath
+          fromFieldPath: metadata.name
+          toFieldPath: spec.forProvider.manifest.metadata.name
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "%s-content"
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.message
+          toFieldPath: spec.forProvider.manifest.data[index.html]
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "<h1>%s</h1>"
+      - name: site-deployment
+        base:
+          apiVersion: kubernetes.m.crossplane.io/v1alpha1
+          kind: Object
+          spec:
+            providerConfigRef:
+              kind: ClusterProviderConfig
+              name: target-cluster
+            readiness:
+              policy: AllTrue
+            forProvider:
+              manifest:
+                apiVersion: apps/v1
+                kind: Deployment
+                spec:
+                  replicas: 1
+                  template:
+                    spec:
+                      containers:
+                      - name: web
+                        image: nginx:1.27
+                        ports:
+                        - containerPort: 80
+                        volumeMounts:
+                        - name: content
+                          mountPath: /usr/share/nginx/html
+                          readOnly: true
+                        resources:
+                          requests:
+                            cpu: 50m
+                            memory: 64Mi
+                          limits:
+                            cpu: 200m
+                            memory: 128Mi
+                      volumes:
+                      - name: content
+                        configMap:
+                          name: placeholder
+        patches:
+        - type: PatchSet
+          patchSetName: target-namespace
+        - type: FromCompositeFieldPath
+          fromFieldPath: metadata.name
+          toFieldPath: spec.forProvider.manifest.metadata.name
+        - type: FromCompositeFieldPath
+          fromFieldPath: metadata.name
+          toFieldPath: spec.forProvider.manifest.spec.selector.matchLabels[app.kubernetes.io/name]
+        - type: FromCompositeFieldPath
+          fromFieldPath: metadata.name
+          toFieldPath: spec.forProvider.manifest.spec.template.metadata.labels[app.kubernetes.io/name]
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.replicas
+          toFieldPath: spec.forProvider.manifest.spec.replicas
+        - type: FromCompositeFieldPath
+          fromFieldPath: metadata.name
+          toFieldPath: spec.forProvider.manifest.spec.template.spec.volumes[0].configMap.name
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "%s-content"
+      - name: site-service
+        base:
+          apiVersion: kubernetes.m.crossplane.io/v1alpha1
+          kind: Object
+          spec:
+            providerConfigRef:
+              kind: ClusterProviderConfig
+              name: target-cluster
+            forProvider:
+              manifest:
+                apiVersion: v1
+                kind: Service
+                spec:
+                  ports:
+                  - port: 80
+                    targetPort: 80
+        patches:
+        - type: PatchSet
+          patchSetName: target-namespace
+        - type: FromCompositeFieldPath
+          fromFieldPath: metadata.name
+          toFieldPath: spec.forProvider.manifest.metadata.name
+        - type: FromCompositeFieldPath
+          fromFieldPath: metadata.name
+          toFieldPath: spec.forProvider.manifest.spec.selector[app.kubernetes.io/name]
+        - type: ToCompositeFieldPath
+          fromFieldPath: spec.forProvider.manifest.metadata.name
+          toFieldPath: status.serviceName
