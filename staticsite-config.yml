@@ -1,0 +1,8 @@
+apiVersion: pkg.crossplane.io/v1
+kind: Configuration
+metadata:
+  name: platform-staticsite
+spec:
+  package: ghcr.io/<your-github-username>/platform-staticsite:v0.1.0
+  packagePullSecrets:
+  - name: ghcr-package-pull

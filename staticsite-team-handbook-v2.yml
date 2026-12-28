@@ -1,0 +1,8 @@
+apiVersion: platform.example.org/v1alpha1
+kind: StaticSite
+metadata:
+  name: team-handbook
+  namespace: package-test
+spec:
+  message: "Platform Team Handbook Upgraded"
+  replicas: 2
