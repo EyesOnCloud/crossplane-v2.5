@@ -3,6 +3,6 @@ kind: Configuration
 metadata:
   name: platform-staticsite
 spec:
-  package: ghcr.io/<your-github-username>/platform-staticsite:v0.2.0
+  package: docker.io/<your-dockerhub-username>/platform-staticsite:v0.2.0
   packagePullSecrets:
-  - name: ghcr-package-pull
+  - name: docker-package-pull
