@@ -1,0 +1,20 @@
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: SecurityGroup
+metadata:
+  name: app-web-sg
+  namespace: app-team
+  annotations:
+    platform.example.org/owner: app-team
+    platform.example.org/vpc-source: "opentofu output vpc_id"
+spec:
+  forProvider:
+    region: us-east-1
+    name: app-web-sg
+    description: Web tier security group managed by Crossplane
+    vpcId: __VPC_ID__
+    tags:
+      Name: app-web-sg
+      ManagedBy: crossplane
+      Owner: app-team
+      CostCenter: cc-4001
+      Tier: web
