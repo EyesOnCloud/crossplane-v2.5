@@ -1,0 +1,19 @@
+apiVersion: s3.aws.m.upbound.io/v1beta1
+kind: Bucket
+metadata:
+  name: tofu-migrated-bucket
+  namespace: tofu-migration
+  annotations:
+    crossplane.io/external-name: <bucket-name>
+spec:
+  managementPolicies:
+  - "*"
+  forProvider:
+    region: us-east-1
+    tags:
+      Name: <bucket-name>
+      Environment: Test
+      ManagedBy: crossplane
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: default
